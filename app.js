@@ -117,7 +117,7 @@ async function carregarServicosNoMapa() {
             latitude_entrega,
             longitude_entrega,
             status_id
-     
+
         `)
         .not("status_id", "in", "(4,5)");
 
@@ -171,7 +171,7 @@ async function carregarServicosNoMapa() {
             const latitude = Number(resultados[0].lat);
             const longitude = Number(resultados[0].lon);
 
-          
+
 L.marker([latitude, longitude])
     .addTo(mapa)
     .bindPopup(
@@ -328,7 +328,7 @@ async function criarServico(event) {
             alert("O número " + numeroServico + " já existe para esta empresa. Escolha outro número para evitar duplicidade.");
             if (campoNumero) {
                 campoNumero.focus();
-                campoNumero.select();
+                                campoNumero.select();
             }
             return;
         }
@@ -658,7 +658,7 @@ if (elementoEntregadores) {
 
                 const entregador = document.createElement("p");
                 entregador.textContent =
-                    "🛵 Entregador: " +
+                                        "🛵 Entregador: " +
                     (nomesEntregadores[servico.entregador_id] ||
                      "Não identificado");
 
@@ -795,33 +795,34 @@ async function cadastrarEntregador(event) {
     const veiculo = valorCampo("cadVeiculo");
     const placa = valorCampo("cadPlaca");
 
-    const arquivoDocumento = document.getElementById("cadDocumento").files[0];
-    const arquivoResidencia = document.getElementById("cadComprovante").files[0];
+    const campoDocumento = document.getElementById("cadDocumento");
+    const campoComprovante = document.getElementById("cadComprovante");
+    const arquivoDocumento = campoDocumento && campoDocumento.files[0];
+    const arquivoResidencia = campoComprovante && campoComprovante.files[0];
 
     if (!arquivoDocumento || !arquivoResidencia) {
         alert("Envie o documento de identificação e o comprovante de residência.");
         return;
     }
 
-    if (senha.length < 6) {
-        alert("A senha deve ter pelo menos 6 caracteres.");
-        return;
-    }
-
-    let usuarioCriado = null;
-
     try {
         const { data: sessaoAtual, error: erroSessao } =
             await supabaseClient.auth.getSession();
-
         if (erroSessao) throw erroSessao;
 
-        if (sessaoAtual.session) {
-            // A conta já foi confirmada e o usuário está autenticado.
-            // Aproveita essa conta em vez de tentar criar outra.
-            usuarioCriado = sessaoAtual.session.user;
-        } else {
-            // Ainda não está autenticado: cria a conta normalmente.
+        let usuarioCriado = sessaoAtual.session ? sessaoAtual.session.user : null;
+
+        if (!usuarioCriado) {
+            if (senha.length < 6) {
+                alert("A senha deve ter pelo menos 6 caracteres.");
+                return;
+            }
+
+            if (!email) {
+                alert("Informe o e-mail para criar sua conta.");
+                return;
+            }
+
             const { data, error } = await supabaseClient.auth.signUp({
                 email: email,
                 password: senha,
@@ -829,60 +830,75 @@ async function cadastrarEntregador(event) {
                     emailRedirectTo: "https://servigopratico.github.io/servigo/"
                 }
             });
-
             if (error) throw error;
 
             usuarioCriado = data.user;
-
             if (!usuarioCriado) {
-                throw new Error(
-                    "O Supabase não retornou o usuário. Confira as configurações de autenticação."
-                );
+                throw new Error("O Supabase não retornou o usuário.");
             }
 
             if (!data.session) {
                 alert(
                     "Sua conta foi criada. Confirme o e-mail e entre no ServiGo. " +
-                    "Depois, abra novamente o cadastro de entregador e preencha os dados e documentos."
+                    "Depois, abra novamente o cadastro para enviar seus dados e documentos."
                 );
+                abrir("loginEntregador");
                 return;
             }
+        } else if (email && (usuarioCriado.email || "").toLowerCase() !== email.toLowerCase()) {
+            alert("O e-mail informado não corresponde à conta conectada. Use o e-mail da conta que está conectada.");
+            return;
         }
 
-        // Continua abaixo com o salvamento do cadastro e dos documentos.
-
-        const { data: cadastro, error: erroCadastro } = await supabaseClient
+        // Reutiliza o perfil existente; cria um novo somente quando ainda não existe.
+        const { data: cadastroExistente, error: erroBuscaCadastro } = await supabaseClient
             .from("entregadores")
-            .insert({
-                usuario_id: usuarioCriado.id,
-                nome: nome,
-                email: email,
-                telefone: telefone,
-                veiculo: veiculo,
-                placa: placa,
-                disponivel: false
-            })
             .select("id")
-            .single();
+            .eq("usuario_id", usuarioCriado.id)
+            .maybeSingle();
+        if (erroBuscaCadastro) throw erroBuscaCadastro;
 
-        if (erroCadastro) throw erroCadastro;
+        let entregadorId;
+        if (cadastroExistente) {
+            entregadorId = cadastroExistente.id;
+        } else {
+            const { data: novoCadastro, error: erroCadastro } = await supabaseClient
+                .from("entregadores")
+                .insert({
+                    usuario_id: usuarioCriado.id,
+                    nome: nome,
+                    email: email || usuarioCriado.email,
+                    telefone: telefone,
+                    veiculo: veiculo,
+                    placa: placa,
+                    disponivel: false
+                })
+                .select("id")
+                .single();
+            if (erroCadastro) throw erroCadastro;
+            entregadorId = novoCadastro.id;
+        }
 
+        // Os nomes únicos evitam sobrescrever documentos enviados anteriormente.
         const pasta = usuarioCriado.id;
-        const nomeDoc = Date.now() + "_" + arquivoDocumento.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const nomeComp = Date.now() + "_residencia_" + arquivoResidencia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const identificador = Date.now();
+        const nomeDoc = identificador + "_" + arquivoDocumento.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const nomeComp = identificador + "_residencia_" + arquivoResidencia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const caminhoDoc = pasta + "/" + nomeDoc;
+        const caminhoComp = pasta + "/" + nomeComp;
 
         const { error: erroUploadDoc } = await supabaseClient.storage
             .from("documentos-entregadores")
-            .upload(pasta + "/" + nomeDoc, arquivoDocumento, { upsert: false });
+            .upload(caminhoDoc, arquivoDocumento, { upsert: false });
         if (erroUploadDoc) throw erroUploadDoc;
 
         const { error: erroUploadComp } = await supabaseClient.storage
             .from("documentos-entregadores")
-            .upload(pasta + "/" + nomeComp, arquivoResidencia, { upsert: false });
+            .upload(caminhoComp, arquivoResidencia, { upsert: false });
         if (erroUploadComp) throw erroUploadComp;
 
         const dadosPrivados = {
-            entregador_id: cadastro.id,
+            entregador_id: entregadorId,
             cpf: valorCampo("cadCpf"),
             cep: valorCampo("cadCep"),
             logradouro: valorCampo("cadLogradouro"),
@@ -896,22 +912,39 @@ async function cadastrarEntregador(event) {
             conta: valorCampo("cadConta"),
             tipo_conta: valorCampo("cadTipoConta"),
             chave_pix: valorCampo("cadPix"),
-            documento_path: pasta + "/" + nomeDoc,
-            comprovante_residencia_path: pasta + "/" + nomeComp
+            documento_path: caminhoDoc,
+            comprovante_residencia_path: caminhoComp
         };
 
-        const { error: erroPrivado } = await supabaseClient
+        const { data: privadoExistente, error: erroBuscaPrivado } = await supabaseClient
             .from("dados_privados_entregadores")
-            .insert(dadosPrivados);
-        if (erroPrivado) throw erroPrivado;
+            .select("entregador_id")
+            .eq("entregador_id", entregadorId)
+            .maybeSingle();
+        if (erroBuscaPrivado) throw erroBuscaPrivado;
 
-        document.getElementById("formCadastroEntregador").reset();
-        alert("Cadastro enviado! Seu acesso ficará bloqueado até o administrador analisar os documentos.");
-        abrir("loginEntregador");
+        if (privadoExistente) {
+            const { error: erroAtualizacao } = await supabaseClient
+                .from("dados_privados_entregadores")
+                .update(dadosPrivados)
+                .eq("entregador_id", entregadorId);
+            if (erroAtualizacao) throw erroAtualizacao;
+        } else {
+            const { error: erroPrivado } = await supabaseClient
+                .from("dados_privados_entregadores")
+                .insert(dadosPrivados);
+            if (erroPrivado) throw erroPrivado;
+        }
+
+        const formulario = document.getElementById("formCadastroEntregador");
+        if (formulario) formulario.reset();
+        alert("Dados e documentos enviados com sucesso! O cadastro existente foi preservado.");
+        abrir("painelEntregador");
+
     } catch (erro) {
         console.error("Erro no cadastro do entregador:", erro);
-        alert("Não foi possível concluir o cadastro: " + (erro.message || "erro desconhecido") +
-            "\n\nSe o usuário foi criado, tente entrar com o mesmo e-mail antes de cadastrar novamente.");
+        alert("Não foi possível concluir o envio: " + (erro.message || "erro desconhecido") +
+            "\n\nConfira o Console se o problema continuar.");
     }
 }
 
@@ -955,7 +988,7 @@ async function verificarAcessoEntregador() {
         .from("entregadores")
         .select("id,nome,status_aprovacao,motivo_rejeicao")
         .eq("usuario_id", sessao.session.user.id)
-        .maybeSingle();
+            .maybeSingle();
 
     if (error) {
         console.error("Erro ao consultar cadastro do entregador:", error);
@@ -978,6 +1011,17 @@ async function verificarAcessoEntregador() {
         await supabaseClient.auth.signOut();
         abrir("loginEntregador");
         return;
+    }
+
+    // Permite ao entregador aprovado abrir o formulário para completar/atualizar documentos.
+    const painel = document.getElementById("painelEntregador");
+    if (painel && !document.getElementById("btnAtualizarCadastroEntregador")) {
+        const botaoCadastro = document.createElement("button");
+        botaoCadastro.type = "button";
+        botaoCadastro.id = "btnAtualizarCadastroEntregador";
+        botaoCadastro.textContent = "Completar/atualizar cadastro e documentos";
+        botaoCadastro.onclick = function() { abrir("cadastroEntregador"); };
+        painel.appendChild(botaoCadastro);
     }
 
     await carregarServicoDoEntregador(perfil.id);
@@ -1248,6 +1292,8 @@ async function sairConta() {
 /* Quando o HTML carrega, mantém os botões de serviço ocultos até haver status. */
 document.addEventListener("DOMContentLoaded", function() {
     atualizarBotoesServico(null);
+    const campoSenhaCadastro = document.getElementById("cadSenha");
+    if (campoSenhaCadastro) campoSenhaCadastro.required = false;
 });
 
 function alternarSenha(id, botao) {
@@ -1265,4 +1311,23 @@ function alternarSenha(id, botao) {
         "aria-label",
         mostrar ? "Ocultar senha" : "Mostrar senha"
     );
+}
+
+// Funções de apoio para manter o serviço atual no navegador.
+function salvarServico() {
+    if (!servicoAtual) return;
+    localStorage.setItem("serviGoServico", JSON.stringify(servicoAtual));
+}
+
+function carregarServico() {
+    const salvo = localStorage.getItem("serviGoServico");
+    if (!salvo) return;
+
+    try {
+        servicoAtual = JSON.parse(salvo);
+    } catch (erro) {
+        console.error("Não foi possível recuperar o serviço salvo:", erro);
+        localStorage.removeItem("serviGoServico");
+        servicoAtual = null;
+    }
 }
