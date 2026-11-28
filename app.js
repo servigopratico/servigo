@@ -224,11 +224,6 @@ function abrir(tela) {
         destino.classList.add("ativa");
     }
 
-    // Ao abrir o cadastro com uma conta já conectada, recuperar os dados existentes.
-    if (tela === "cadastroEntregador") {
-        carregarDadosCadastroEntregador();
-    }
-
     if (tela === "empresa") {
         atualizarEmpresa();
         carregarEntregadoresAprovados();
@@ -278,7 +273,8 @@ async function criarServico(event) {
             alert("Faça login na empresa antes de criar um serviço.");
             return;
         }
-                // 2. Ler o entregador aprovado selecionado (ou deixar sem atribuição)
+
+        // 2. Ler o entregador aprovado selecionado (ou deixar sem atribuição)
         const entregadorSelecionado =
             document.getElementById("entregadorSelecionado").value;
         let entregadorId = null;
@@ -548,6 +544,16 @@ async function finalizar() {
         alert("🏁 Serviço concluído e atualizado no Supabase!");
     }
 }
+
+
+async function atualizarEmpresa() {
+    const ativos = document.getElementById("ativos");
+    const concluidos = document.getElementById("concluidos");
+    const listaServicos = document.getElementById("listaServicos");
+
+    if (ativos) ativos.textContent = "...";
+    if (concluidos) concluidos.textContent = "...";
+
     if (listaServicos) {
         listaServicos.textContent = "Carregando serviços...";
     }
@@ -779,97 +785,6 @@ function mostrarMensagem(texto) {
     alert(texto);
 }
 
-// Recupera os dados do entregador conectado para preencher o formulário existente.
-async function carregarDadosCadastroEntregador() {
-    try {
-        const { data: resultadoSessao, error: erroSessao } =
-            await supabaseClient.auth.getSession();
-
-        if (erroSessao) throw erroSessao;
-
-        const usuario = resultadoSessao.session ? resultadoSessao.session.user : null;
-        if (!usuario) return; // Cadastro inicial: não há dados anteriores para recuperar.
-
-        // Preenche o e-mail da conta autenticada.
-        const campoEmail = document.getElementById("cadEmail");
-        if (campoEmail && usuario.email) campoEmail.value = usuario.email;
-
-        const { data: perfil, error: erroPerfil } = await supabaseClient
-            .from("entregadores")
-            .select("id,nome,email,telefone,veiculo,placa,cpf")
-            .eq("usuario_id", usuario.id)
-            .maybeSingle();
-
-        if (erroPerfil) throw erroPerfil;
-
-        if (!perfil) {
-            console.log("Ainda não existe cadastro de entregador para esta conta.");
-            return;
-        }
-
-        // Dados básicos já existentes no cadastro público.
-        const camposPublicos = {
-            cadNome: perfil.nome,
-            cadEmail: perfil.email || usuario.email,
-            cadTelefone: perfil.telefone,
-            cadVeiculo: perfil.veiculo,
-            cadPlaca: perfil.placa,
-            cadCpf: perfil.cpf
-        };
-
-        Object.entries(camposPublicos).forEach(([id, valor]) => {
-            const campo = document.getElementById(id);
-            if (campo && valor !== null && valor !== undefined) {
-                campo.value = valor;
-            }
-        });
-
-        // Dados pessoais e bancários são recuperados da tabela privada.
-        const { data: privado, error: erroPrivado } = await supabaseClient
-            .from("dados_privados_entregadores")
-                    .eq("entregador_id", perfil.id)
-            .maybeSingle();
-
-        if (erroPrivado) {
-            console.error("Não foi possível recuperar os dados privados:", erroPrivado);
-            return;
-        }
-
-        if (!privado) {
-            console.log("Ainda não há dados privados salvos para este entregador.");
-            return;
-        }
-
-        const camposPrivados = {
-            cadCpf: privado.cpf || perfil.cpf,
-            cadCep: privado.cep,
-            cadLogradouro: privado.logradouro,
-            cadNumero: privado.numero_endereco,
-            cadComplemento: privado.complemento,
-            cadBairro: privado.bairro,
-            cadCidade: privado.cidade,
-            cadUf: privado.uf,
-            cadBanco: privado.banco,
-            cadAgencia: privado.agencia,
-            cadConta: privado.conta,
-            cadTipoConta: privado.tipo_conta,
-            cadPix: privado.chave_pix
-        };
-
-        Object.entries(camposPrivados).forEach(([id, valor]) => {
-            const campo = document.getElementById(id);
-            if (campo && valor !== null && valor !== undefined) {
-                campo.value = valor;
-            }
-        });
-
-        console.log("Dados existentes do entregador carregados no formulário.");
-    } catch (erro) {
-        console.error("Erro ao carregar dados existentes do entregador:", erro);
-        alert("Não foi possível carregar seus dados salvos. Nenhuma informação foi alterada. Tente novamente.");
-    }
-}
-
 async function cadastrarEntregador(event) {
     event.preventDefault();
 
@@ -1032,6 +947,80 @@ async function cadastrarEntregador(event) {
             "\n\nConfira o Console se o problema continuar.");
     }
 }
+
+async function loginEntregador(event) {
+    event.preventDefault();
+    const email = valorCampo("loginEntEmail");
+    const senha = valorCampo("loginEntSenha");
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: email,
+        password: senha
+    });
+    if (error) {
+        alert("Não foi possível entrar: " + error.message);
+        return;
+    }
+
+    const { data: admin, error: erroAdmin } = await supabaseClient
+        .from("administradores")
+        .select("usuario_id")
+        .eq("usuario_id", data.user.id)
+        .maybeSingle();
+
+    if (!erroAdmin && admin) {
+        abrir("admin");
+        return;
+    }
+    abrir("painelEntregador");
+}
+
+
+async function verificarAcessoEntregador() {
+    const { data: sessao } = await supabaseClient.auth.getSession();
+
+    if (!sessao.session) {
+        alert("Entre com seu e-mail e senha para acessar o painel do entregador.");
+        abrir("loginEntregador");
+        return;
+    }
+
+    const { data: perfil, error } = await supabaseClient
+        .from("entregadores")
+        .select("id,nome,status_aprovacao,motivo_rejeicao")
+        .eq("usuario_id", sessao.session.user.id)
+            .maybeSingle();
+
+    if (error) {
+        console.error("Erro ao consultar cadastro do entregador:", error);
+        alert("Não foi possível consultar seu cadastro. Tente novamente.");
+        return;
+    }
+
+    if (!perfil) {
+        alert("Sua conta foi confirmada, mas falta concluir o cadastro de entregador. Preencha o formulário de cadastro usando esta mesma conta.");
+        abrir("cadastroEntregador");
+        return;
+    }
+
+    if (perfil.status_aprovacao !== "aprovado") {
+        const detalhe = perfil.status_aprovacao === "rejeitado"
+            ? "\nMotivo: " + (perfil.motivo_rejeicao || "Não informado.")
+            : "";
+
+        alert("Seu cadastro ainda não foi aprovado. Você não pode acessar serviços." + detalhe);
+        await supabaseClient.auth.signOut();
+        abrir("loginEntregador");
+        return;
+    }
+
+    // Permite ao entregador aprovado abrir o formulário para completar/atualizar documentos.
+    const painel = document.getElementById("painelEntregador");
+    if (painel && !document.getElementById("btnAtualizarCadastroEntregador")) {
+        const botaoCadastro = document.createElement("button");
+        botaoCadastro.type = "button";
+        botaoCadastro.id = "btnAtualizarCadastroEntregador";
+        botaoCadastro.textContent = "Completar/atualizar cadastro e documentos";
+        botaoCadastro.onclick = function() { abrir("cadastroEntregador"); };
         painel.appendChild(botaoCadastro);
     }
 
@@ -1342,3 +1331,4 @@ function carregarServico() {
         servicoAtual = null;
     }
 }
+
