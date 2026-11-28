@@ -37,55 +37,225 @@ window.atualizarBotoesServico = function(status) {
 supabaseClient.auth.getSession().then(function(resultado) {
     console.log("Sessão atual:", resultado.data.session);
 });
-var servicoAtual = null;
-window.atualizarBotoesServico = function(status) {
-    console.log("Atualizando botões. Status:", status);
-
-    var btnAceitar = document.getElementById("btnAceitar");
-    var btnIniciar = document.getElementById("btnIniciar");
-    var btnFinalizar = document.getElementById("btnFinalizar");
-
-    if (btnAceitar) {
-        btnAceitar.style.display =
-            status === "Aguardando aceite" ? "block" : "none";
-    }
-
-    if (btnIniciar) {
-        btnIniciar.style.display =
-            status === "Aceito" ? "block" : "none";
-    }
-
-    if (btnFinalizar) {
-        btnFinalizar.style.display =
-            status === "Em andamento" ? "block" : "none";
-    }
-};
 
 console.log("CHEGUEI ANTES DA FUNÇÃO ABRIR");
+
+
+
+// ===== FUNÇÕES RECUPERADAS DA VERSÃO ANTERIOR =====
+var mapa = null;
+
+async function obterEmpresaLogada() {
+
+    const {
+        data: { user },
+        error: erroUsuario
+    } = await supabaseClient.auth.getUser();
+
+    if (erroUsuario || !user) {
+        console.error("Usuário não autenticado:", erroUsuario);
+        return null;
+    }
+
+    const { data: empresa, error: erroEmpresa } =
+        await supabaseClient
+            .from("empresas")
+            .select("id")
+            .eq("usuario_id", user.id)
+            .maybeSingle();
+
+    if (erroEmpresa) {
+      console.error("ERRO COMPLETO EMPRESA:", JSON.stringify(erroEmpresa, null, 2));
+    }
+
+    console.log("✅ Empresa logada:", empresa);
+
+    return empresa;
+}
+
+function inicializarMapa() {
+    var elemento = document.getElementById("map");
+
+    if (!elemento || typeof L === "undefined") {
+        console.error("Mapa ou Leaflet não disponível.");
+        return;
+    }
+
+    if (mapa) {
+        mapa.invalidateSize();
+        return;
+    }
+
+    mapa = L.map(elemento).setView(
+        [-23.5505, -46.6333],
+        11
+    );
+
+    L.tileLayer(
+        "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=ifOIDxQkpaUlCvEXiSa4",
+        {
+            attribution:
+                '&copy; <a href="https://www.maptiler.com/">MapTiler</a> &copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }
+    ).addTo(mapa);
+}
+
+async function carregarServicosNoMapa() {
+
+    console.log("Carregando serviços no mapa...");
+
+    const { data: servicos, error } = await supabaseClient
+        .from("servicos")
+        .select(`
+            id,
+            numero,
+            endereco_coleta,
+            endereco_entrega,
+            latitude_coleta,
+            longitude_coleta,
+            latitude_entrega,
+            longitude_entrega,
+            status_id
+
+        `)
+        .not("status_id", "in", "(4,5)");
+
+    if (error) {
+        console.error("Erro ao carregar serviços para o mapa:", error);
+        return;
+    }
+
+    console.log("Serviços encontrados para o mapa:", servicos);
+
+    for (const servico of servicos) {
+
+        if (!servico.endereco_coleta) {
+            continue;
+        }
+
+        if (
+            servico.latitude_coleta != null &&
+            servico.longitude_coleta != null
+        ) {
+            L.marker([
+                Number(servico.latitude_coleta),
+                Number(servico.longitude_coleta)
+            ])
+            .addTo(mapa)
+            .bindPopup("Serviço #" + servico.numero);
+
+            continue;
+        }
+
+        try {
+
+            const endereco = servico.endereco_coleta +
+                ", São Paulo, SP, Brasil";
+
+            const url =
+                "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" +
+                encodeURIComponent(endereco);
+
+            const resposta = await fetch(url);
+            const resultados = await resposta.json();
+
+            if (!resultados.length) {
+                console.warn(
+                    "Endereço não localizado:",
+                    servico.endereco_coleta
+                );
+                continue;
+            }
+
+            const latitude = Number(resultados[0].lat);
+            const longitude = Number(resultados[0].lon);
+
+
+L.marker([latitude, longitude])
+    .addTo(mapa)
+    .bindPopup(
+        "<strong>Serviço #" + servico.numero + "</strong>" +
+        "<br><br><strong>Coleta:</strong> " +
+        (servico.endereco_coleta || "Não informado") +
+        "<br><br><strong>Entrega:</strong> " +
+        (servico.endereco_entrega || "Não informado")
+    );
+
+            const { error: erroAtualizacao } = await supabaseClient
+                .from("servicos")
+                .update({
+                    latitude_coleta: latitude,
+                    longitude_coleta: longitude
+                })
+                .eq("id", servico.id);
+
+            if (erroAtualizacao) {
+                console.error(
+                    "Erro ao salvar coordenadas:",
+                    erroAtualizacao
+                );
+            } else {
+                console.log(
+                    "Coordenadas salvas para o serviço:",
+                    servico.numero
+                );
+            }
+
+        } catch (erro) {
+            console.error(
+                "Erro ao localizar endereço:",
+                servico.endereco_coleta,
+                erro
+            );
+        }
+
+    }
+
+}
 
 function abrir(tela) {
     document.querySelectorAll(".tela").forEach(function(item) {
         item.classList.remove("ativa");
     });
 
-    var telaSelecionada = document.getElementById(tela);
-    if (telaSelecionada) {
-        telaSelecionada.classList.add("ativa");
+    const destino = document.getElementById(tela);
+    if (destino) {
+        destino.classList.add("ativa");
+    }
+
+    if (tela === "empresa") {
+        atualizarEmpresa();
+        carregarEntregadoresAprovados();
     }
 
     if (tela === "painelEntregador") {
-        console.log("Painel do entregador aberto");
-        carregarServico();
-        console.log("Serviço atual:", servicoAtual);
-        atualizarBotoesServico(servicoAtual ? servicoAtual.status : null);
+        verificarAcessoEntregador();
+    }
+
+    if (tela === "admin") {
+        carregarCadastrosPendentes();
     }
 
     if (tela === "mapa") {
         console.log("Mapa aberto");
+
+        if (typeof L === "undefined") {
+            console.error("Leaflet não foi carregado.");
+            alert("O mapa não foi carregado. Confira a conexão com a internet.");
+            return;
+        }
+
         inicializarMapa();
-        carregarServicosNoMapa();
-        setTimeout(function() {
-            if (mapa) mapa.invalidateSize();
+
+        if (!mapa) {
+            console.error("Não foi possível inicializar o mapa.");
+            return;
+        }
+
+        setTimeout(async function() {
+            mapa.invalidateSize();
+            await carregarServicosNoMapa();
         }, 300);
     }
 }
@@ -158,7 +328,7 @@ async function criarServico(event) {
             alert("O número " + numeroServico + " já existe para esta empresa. Escolha outro número para evitar duplicidade.");
             if (campoNumero) {
                 campoNumero.focus();
-                campoNumero.select();
+                                campoNumero.select();
             }
             return;
         }
@@ -488,7 +658,7 @@ if (elementoEntregadores) {
 
                 const entregador = document.createElement("p");
                 entregador.textContent =
-                    "🛵 Entregador: " +
+                                        "🛵 Entregador: " +
                     (nomesEntregadores[servico.entregador_id] ||
                      "Não identificado");
 
@@ -564,7 +734,7 @@ async function loginEmpresa(event) {
 
     event.preventDefault();
 
-    var email = document.getElementById("emailEmpresa").value;	
+    var email = document.getElementById("emailEmpresa").value;
     var senha = document.getElementById("senhaEmpresa").value;
 
     var resultado = await supabaseClient.auth.signInWithPassword({
@@ -583,184 +753,26 @@ async function loginEmpresa(event) {
 
     alert("✅ Login realizado com sucesso!");
 
+    // Verifica se o usuário também é administrador
+    const { data: admin, error: erroAdmin } = await supabaseClient
+        .from("administradores")
+        .select("usuario_id")
+        .eq("usuario_id", resultado.data.user.id)
+        .maybeSingle();
+
+    if (erroAdmin) {
+        console.error("Erro ao verificar administrador:", erroAdmin);
+    }
+
+    if (admin) {
+        abrir("admin");
+        return;
+    }
+
+    // Se não for administrador, mantém o acesso normal da empresa
     abrir("empresa");
 }
 
-testarSupabase();
-async function obterEmpresaLogada() {
-
-    const {
-        data: { user },
-        error: erroUsuario
-    } = await supabaseClient.auth.getUser();
-
-    if (erroUsuario || !user) {
-        console.error("Usuário não autenticado:", erroUsuario);
-        return null;
-    }
-
-    const { data: empresa, error: erroEmpresa } =
-        await supabaseClient
-            .from("empresas")
-            .select("id")
-            .eq("usuario_id", user.id)
-            .single();
-
-    if (erroEmpresa) {
-      console.error("ERRO COMPLETO EMPRESA:", JSON.stringify(erroEmpresa, null, 2));
-    }
-
-    console.log("✅ Empresa logada:", empresa);
-
-    return empresa;
-}
-
-obterEmpresaLogada();
-
-var mapa = null;
-
-function inicializarMapa() {
-    var elemento = document.getElementById("map");
-
-    if (!elemento || typeof L === "undefined") {
-        console.error("Mapa ou Leaflet não disponível.");
-        return;
-    }
-
-    if (mapa) {
-        mapa.invalidateSize();
-        return;
-    }
-
-    mapa = L.map(elemento).setView(
-        [-23.5505, -46.6333],
-        11
-    );
-
-    L.tileLayer(
-        "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=ifOIDxQkpaUlCvEXiSa4",
-        {
-            attribution:
-                '&copy; <a href="https://www.maptiler.com/">MapTiler</a> &copy; OpenStreetMap contributors',
-            maxZoom: 19
-        }
-    ).addTo(mapa);
-}
-
-window.inicializarMapa = inicializarMapa;
-
-async function carregarServicosNoMapa() {
-
-    console.log("Carregando serviços no mapa...");
-
-    const { data: servicos, error } = await supabaseClient
-        .from("servicos")
-        .select(`
-            id,
-            numero,
-            endereco_coleta,
-            endereco_entrega,
-            latitude_coleta,
-            longitude_coleta,
-            latitude_entrega,
-            longitude_entrega,
-            status_id
-     
-        `)
-        .not("status_id", "in", "(4,5)");
-
-    if (error) {
-        console.error("Erro ao carregar serviços para o mapa:", error);
-        return;
-    }
-
-    console.log("Serviços encontrados para o mapa:", servicos);
-
-    for (const servico of servicos) {
-
-        if (!servico.endereco_coleta) {
-            continue;
-        }
-
-        if (
-            servico.latitude_coleta != null &&
-            servico.longitude_coleta != null
-        ) {
-            L.marker([
-                Number(servico.latitude_coleta),
-                Number(servico.longitude_coleta)
-            ])
-            .addTo(mapa)
-            .bindPopup("Serviço #" + servico.numero);
-
-            continue;
-        }
-
-        try {
-
-            const endereco = servico.endereco_coleta +
-                ", São Paulo, SP, Brasil";
-
-            const url =
-                "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" +
-                encodeURIComponent(endereco);
-
-            const resposta = await fetch(url);
-            const resultados = await resposta.json();
-
-            if (!resultados.length) {
-                console.warn(
-                    "Endereço não localizado:",
-                    servico.endereco_coleta
-                );
-                continue;
-            }
-
-            const latitude = Number(resultados[0].lat);
-            const longitude = Number(resultados[0].lon);
-
-          
-L.marker([latitude, longitude])
-    .addTo(mapa)
-    .bindPopup(
-        "<strong>Serviço #" + servico.numero + "</strong>" +
-        "<br><br><strong>Coleta:</strong> " +
-        (servico.endereco_coleta || "Não informado") +
-        "<br><br><strong>Entrega:</strong> " +
-        (servico.endereco_entrega || "Não informado")
-    );
-
-            const { error: erroAtualizacao } = await supabaseClient
-                .from("servicos")
-                .update({
-                    latitude_coleta: latitude,
-                    longitude_coleta: longitude
-                })
-                .eq("id", servico.id);
-
-            if (erroAtualizacao) {
-                console.error(
-                    "Erro ao salvar coordenadas:",
-                    erroAtualizacao
-                );
-            } else {
-                console.log(
-                    "Coordenadas salvas para o serviço:",
-                    servico.numero
-                );
-            }
-
-        } catch (erro) {
-            console.error(
-                "Erro ao localizar endereço:",
-                servico.endereco_coleta,
-                erro
-            );
-        }
-
-    }
-
-}
 
 /* ===== MÓDULO DE CADASTRO, LOGIN E APROVAÇÃO DE ENTREGADORES ===== */
 
@@ -773,54 +785,6 @@ function mostrarMensagem(texto) {
     alert(texto);
 }
 
-window.abrir = function(tela) {
-    document.querySelectorAll(".tela").forEach(function(item) {
-        item.classList.remove("ativa");
-    });
-
-    const destino = document.getElementById(tela);
-
-    if (destino) {
-        destino.classList.add("ativa");
-    }
-
-    if (tela === "empresa") {
-        atualizarEmpresa();
-        carregarEntregadoresAprovados();
-    }
-
-    if (tela === "painelEntregador") {
-        verificarAcessoEntregador();
-    }
-
-    if (tela === "admin") {
-        carregarCadastrosPendentes();
-    }
-
-
-if (tela === "mapa") {
-    console.log("Mapa aberto");
-
-    if (typeof L === "undefined") {
-        console.error("Leaflet não foi carregado.");
-        alert("O mapa não foi carregado. Confira a conexão com a internet.");
-        return;
-    }
-
-    inicializarMapa();
-
-    if (!mapa) {
-        console.error("Não foi possível inicializar o mapa.");
-        return;
-    }
-
-    setTimeout(async function() {
-        mapa.invalidateSize();
-        await carregarServicosNoMapa();
-    }, 300);
-}
-
-};
 async function cadastrarEntregador(event) {
     event.preventDefault();
 
@@ -831,49 +795,34 @@ async function cadastrarEntregador(event) {
     const veiculo = valorCampo("cadVeiculo");
     const placa = valorCampo("cadPlaca");
 
-    const arquivoDocumento = document.getElementById("cadDocumento").files[0];
-    const arquivoResidencia = document.getElementById("cadComprovante").files[0];
+    const campoDocumento = document.getElementById("cadDocumento");
+    const campoComprovante = document.getElementById("cadComprovante");
+    const arquivoDocumento = campoDocumento && campoDocumento.files[0];
+    const arquivoResidencia = campoComprovante && campoComprovante.files[0];
 
     if (!arquivoDocumento || !arquivoResidencia) {
         alert("Envie o documento de identificação e o comprovante de residência.");
         return;
     }
 
-    if (senha.length < 6) {
-        alert("A senha deve ter pelo menos 6 caracteres.");
-        return;
-    }
-
-    let usuarioCriado = null;
-
     try {
-        // Etapa 2: se a pessoa já confirmou o e-mail e entrou, aproveite a sessão existente.
-        const { data: sessaoAtual, error: erroSessao } = await supabaseClient.auth.getSession();
+        const { data: sessaoAtual, error: erroSessao } =
+            await supabaseClient.auth.getSession();
         if (erroSessao) throw erroSessao;
 
-        if (sessaoAtual.session && sessaoAtual.session.user) {
-            usuarioCriado = sessaoAtual.session.user;
+        let usuarioCriado = sessaoAtual.session ? sessaoAtual.session.user : null;
 
-            if ((usuarioCriado.email || "").toLowerCase() !== email.toLowerCase()) {
-                alert("O e-mail informado não corresponde à conta conectada. Use o e-mail da conta confirmada ou saia e entre com a conta correta.");
+        if (!usuarioCriado) {
+            if (senha.length < 6) {
+                alert("A senha deve ter pelo menos 6 caracteres.");
                 return;
             }
 
-            // Evita criar um segundo perfil se o formulário for enviado novamente.
-            const { data: perfilExistente, error: erroPerfilExistente } = await supabaseClient
-                .from("entregadores")
-                .select("id")
-                .eq("usuario_id", usuarioCriado.id)
-                .maybeSingle();
-
-            if (erroPerfilExistente) throw erroPerfilExistente;
-            if (perfilExistente) {
-                alert("Já existe um cadastro de entregador para esta conta. Entre pelo login do entregador.");
-                abrir("loginEntregador");
+            if (!email) {
+                alert("Informe o e-mail para criar sua conta.");
                 return;
             }
-        } else {
-            // Etapa 1: criar a conta. Se a confirmação for exigida, parar aqui e aguardar o login posterior.
+
             const { data, error } = await supabaseClient.auth.signUp({
                 email: email,
                 password: senha,
@@ -881,53 +830,75 @@ async function cadastrarEntregador(event) {
                     emailRedirectTo: "https://servigopratico.github.io/servigo/"
                 }
             });
-
             if (error) throw error;
-            usuarioCriado = data.user;
 
+            usuarioCriado = data.user;
             if (!usuarioCriado) {
-                throw new Error("O Supabase não retornou o usuário. Confira as configurações de autenticação.");
+                throw new Error("O Supabase não retornou o usuário.");
             }
 
             if (!data.session) {
-                alert("Sua conta foi criada. Confirme o e-mail e depois entre pelo login do entregador. Após entrar, o ServiGo abrirá o formulário para concluir seu cadastro. Tenha os documentos em mãos.");
+                alert(
+                    "Sua conta foi criada. Confirme o e-mail e entre no ServiGo. " +
+                    "Depois, abra novamente o cadastro para enviar seus dados e documentos."
+                );
                 abrir("loginEntregador");
                 return;
             }
+        } else if (email && (usuarioCriado.email || "").toLowerCase() !== email.toLowerCase()) {
+            alert("O e-mail informado não corresponde à conta conectada. Use o e-mail da conta que está conectada.");
+            return;
         }
 
-        const { data: cadastro, error: erroCadastro } = await supabaseClient
+        // Reutiliza o perfil existente; cria um novo somente quando ainda não existe.
+        const { data: cadastroExistente, error: erroBuscaCadastro } = await supabaseClient
             .from("entregadores")
-            .insert({
-                usuario_id: usuarioCriado.id,
-                nome: nome,
-                email: email,
-                telefone: telefone,
-                veiculo: veiculo,
-                placa: placa,
-                disponivel: false
-            })
             .select("id")
-            .single();
+            .eq("usuario_id", usuarioCriado.id)
+            .maybeSingle();
+        if (erroBuscaCadastro) throw erroBuscaCadastro;
 
-        if (erroCadastro) throw erroCadastro;
+        let entregadorId;
+        if (cadastroExistente) {
+            entregadorId = cadastroExistente.id;
+        } else {
+            const { data: novoCadastro, error: erroCadastro } = await supabaseClient
+                .from("entregadores")
+                .insert({
+                    usuario_id: usuarioCriado.id,
+                    nome: nome,
+                    email: email || usuarioCriado.email,
+                    telefone: telefone,
+                    veiculo: veiculo,
+                    placa: placa,
+                    disponivel: false
+                })
+                .select("id")
+                .single();
+            if (erroCadastro) throw erroCadastro;
+            entregadorId = novoCadastro.id;
+        }
 
+        // Os nomes únicos evitam sobrescrever documentos enviados anteriormente.
         const pasta = usuarioCriado.id;
-        const nomeDoc = Date.now() + "_" + arquivoDocumento.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const nomeComp = Date.now() + "_residencia_" + arquivoResidencia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const identificador = Date.now();
+        const nomeDoc = identificador + "_" + arquivoDocumento.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const nomeComp = identificador + "_residencia_" + arquivoResidencia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const caminhoDoc = pasta + "/" + nomeDoc;
+        const caminhoComp = pasta + "/" + nomeComp;
 
         const { error: erroUploadDoc } = await supabaseClient.storage
             .from("documentos-entregadores")
-            .upload(pasta + "/" + nomeDoc, arquivoDocumento, { upsert: false });
+            .upload(caminhoDoc, arquivoDocumento, { upsert: false });
         if (erroUploadDoc) throw erroUploadDoc;
 
         const { error: erroUploadComp } = await supabaseClient.storage
             .from("documentos-entregadores")
-            .upload(pasta + "/" + nomeComp, arquivoResidencia, { upsert: false });
+            .upload(caminhoComp, arquivoResidencia, { upsert: false });
         if (erroUploadComp) throw erroUploadComp;
 
         const dadosPrivados = {
-            entregador_id: cadastro.id,
+            entregador_id: entregadorId,
             cpf: valorCampo("cadCpf"),
             cep: valorCampo("cadCep"),
             logradouro: valorCampo("cadLogradouro"),
@@ -941,22 +912,39 @@ async function cadastrarEntregador(event) {
             conta: valorCampo("cadConta"),
             tipo_conta: valorCampo("cadTipoConta"),
             chave_pix: valorCampo("cadPix"),
-            documento_path: pasta + "/" + nomeDoc,
-            comprovante_residencia_path: pasta + "/" + nomeComp
+            documento_path: caminhoDoc,
+            comprovante_residencia_path: caminhoComp
         };
 
-        const { error: erroPrivado } = await supabaseClient
+        const { data: privadoExistente, error: erroBuscaPrivado } = await supabaseClient
             .from("dados_privados_entregadores")
-            .insert(dadosPrivados);
-        if (erroPrivado) throw erroPrivado;
+            .select("entregador_id")
+            .eq("entregador_id", entregadorId)
+            .maybeSingle();
+        if (erroBuscaPrivado) throw erroBuscaPrivado;
 
-        document.getElementById("formCadastroEntregador").reset();
-        alert("Cadastro enviado! Seu acesso ficará bloqueado até o administrador analisar os documentos.");
-        abrir("loginEntregador");
+        if (privadoExistente) {
+            const { error: erroAtualizacao } = await supabaseClient
+                .from("dados_privados_entregadores")
+                .update(dadosPrivados)
+                .eq("entregador_id", entregadorId);
+            if (erroAtualizacao) throw erroAtualizacao;
+        } else {
+            const { error: erroPrivado } = await supabaseClient
+                .from("dados_privados_entregadores")
+                .insert(dadosPrivados);
+            if (erroPrivado) throw erroPrivado;
+        }
+
+        const formulario = document.getElementById("formCadastroEntregador");
+        if (formulario) formulario.reset();
+        alert("Dados e documentos enviados com sucesso! O cadastro existente foi preservado.");
+        abrir("painelEntregador");
+
     } catch (erro) {
         console.error("Erro no cadastro do entregador:", erro);
-        alert("Não foi possível concluir o cadastro: " + (erro.message || "erro desconhecido") +
-            "\n\nConfira sua conexão e, se a conta já foi criada, entre com o mesmo e-mail para concluir o cadastro.");
+        alert("Não foi possível concluir o envio: " + (erro.message || "erro desconhecido") +
+            "\n\nConfira o Console se o problema continuar.");
     }
 }
 
@@ -968,7 +956,6 @@ async function loginEntregador(event) {
         email: email,
         password: senha
     });
-
     if (error) {
         alert("Não foi possível entrar: " + error.message);
         return;
@@ -984,33 +971,13 @@ async function loginEntregador(event) {
         abrir("admin");
         return;
     }
-
-    // Conta confirmada sem perfil: encaminhar para concluir o cadastro, sem desconectar.
-    const { data: perfil, error: erroPerfil } = await supabaseClient
-        .from("entregadores")
-        .select("id")
-        .eq("usuario_id", data.user.id)
-        .maybeSingle();
-
-    if (erroPerfil) {
-        console.error("Erro ao verificar cadastro do entregador:", erroPerfil);
-        alert("Não foi possível verificar seu cadastro. Tente novamente.");
-        return;
-    }
-
-    if (!perfil) {
-        const campoEmailCadastro = document.getElementById("cadEmail");
-        if (campoEmailCadastro) campoEmailCadastro.value = data.user.email || email;
-        alert("E-mail confirmado! Agora preencha o formulário de cadastro do entregador novamente e anexe os dois documentos para concluir seu cadastro.");
-        abrir("cadastroEntregador");
-        return;
-    }
-
     abrir("painelEntregador");
 }
 
+
 async function verificarAcessoEntregador() {
     const { data: sessao } = await supabaseClient.auth.getSession();
+
     if (!sessao.session) {
         alert("Entre com seu e-mail e senha para acessar o painel do entregador.");
         abrir("loginEntregador");
@@ -1021,12 +988,17 @@ async function verificarAcessoEntregador() {
         .from("entregadores")
         .select("id,nome,status_aprovacao,motivo_rejeicao")
         .eq("usuario_id", sessao.session.user.id)
-        .maybeSingle();
+            .maybeSingle();
 
-    if (error || !perfil) {
-        alert("Não encontramos um cadastro de entregador para esta conta. Faça seu cadastro ou entre com a conta correta.");
-        await supabaseClient.auth.signOut();
-        abrir("loginEntregador");
+    if (error) {
+        console.error("Erro ao consultar cadastro do entregador:", error);
+        alert("Não foi possível consultar seu cadastro. Tente novamente.");
+        return;
+    }
+
+    if (!perfil) {
+        alert("Sua conta foi confirmada, mas falta concluir o cadastro de entregador. Preencha o formulário de cadastro usando esta mesma conta.");
+        abrir("cadastroEntregador");
         return;
     }
 
@@ -1034,10 +1006,22 @@ async function verificarAcessoEntregador() {
         const detalhe = perfil.status_aprovacao === "rejeitado"
             ? "\nMotivo: " + (perfil.motivo_rejeicao || "Não informado.")
             : "";
+
         alert("Seu cadastro ainda não foi aprovado. Você não pode acessar serviços." + detalhe);
         await supabaseClient.auth.signOut();
         abrir("loginEntregador");
         return;
+    }
+
+    // Permite ao entregador aprovado abrir o formulário para completar/atualizar documentos.
+    const painel = document.getElementById("painelEntregador");
+    if (painel && !document.getElementById("btnAtualizarCadastroEntregador")) {
+        const botaoCadastro = document.createElement("button");
+        botaoCadastro.type = "button";
+        botaoCadastro.id = "btnAtualizarCadastroEntregador";
+        botaoCadastro.textContent = "Completar/atualizar cadastro e documentos";
+        botaoCadastro.onclick = function() { abrir("cadastroEntregador"); };
+        painel.appendChild(botaoCadastro);
     }
 
     await carregarServicoDoEntregador(perfil.id);
@@ -1308,6 +1292,8 @@ async function sairConta() {
 /* Quando o HTML carrega, mantém os botões de serviço ocultos até haver status. */
 document.addEventListener("DOMContentLoaded", function() {
     atualizarBotoesServico(null);
+    const campoSenhaCadastro = document.getElementById("cadSenha");
+    if (campoSenhaCadastro) campoSenhaCadastro.required = false;
 });
 
 function alternarSenha(id, botao) {
@@ -1326,3 +1312,23 @@ function alternarSenha(id, botao) {
         mostrar ? "Ocultar senha" : "Mostrar senha"
     );
 }
+
+// Funções de apoio para manter o serviço atual no navegador.
+function salvarServico() {
+    if (!servicoAtual) return;
+    localStorage.setItem("serviGoServico", JSON.stringify(servicoAtual));
+}
+
+function carregarServico() {
+    const salvo = localStorage.getItem("serviGoServico");
+    if (!salvo) return;
+
+    try {
+        servicoAtual = JSON.parse(salvo);
+    } catch (erro) {
+        console.error("Não foi possível recuperar o serviço salvo:", erro);
+        localStorage.removeItem("serviGoServico");
+        servicoAtual = null;
+    }
+}
+
