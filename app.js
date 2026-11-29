@@ -233,6 +233,10 @@ function abrir(tela) {
         verificarAcessoEntregador();
     }
 
+    if (tela === "cadastroEntregador") {
+    carregarDadosCadastroEntregador();
+}
+    
     if (tela === "admin") {
         carregarCadastrosPendentes();
     }
