@@ -897,11 +897,42 @@ async function carregarDadosCadastroEntregador() {
     const campoComprovante = document.getElementById("cadComprovante");
     const arquivoDocumento = campoDocumento && campoDocumento.files[0];
     const arquivoResidencia = campoComprovante && campoComprovante.files[0];
+const { data: sessaoDocumento } =
+    await supabaseClient.auth.getSession();
 
-    if (!arquivoDocumento || !arquivoResidencia) {
-        alert("Envie o documento de identificação e o comprovante de residência.");
-        return;
+const usuarioDocumento = sessaoDocumento.session
+    ? sessaoDocumento.session.user
+    : null;
+
+let documentosJaCadastrados = false;
+
+if (usuarioDocumento) {
+    const { data: perfilDocumento } = await supabaseClient
+        .from("entregadores")
+        .select("id")
+        .eq("usuario_id", usuarioDocumento.id)
+        .maybeSingle();
+
+    if (perfilDocumento) {
+        const { data: dadosDocumento } = await supabaseClient
+            .from("dados_privados_entregadores")
+            .select("documento_path,comprovante_residencia_path")
+            .eq("entregador_id", perfilDocumento.id)
+            .maybeSingle();
+
+        documentosJaCadastrados = !!(
+            dadosDocumento &&
+            dadosDocumento.documento_path &&
+            dadosDocumento.comprovante_residencia_path
+        );
     }
+}
+
+if ((!arquivoDocumento || !arquivoResidencia) &&
+    !documentosJaCadastrados) {
+    alert("Envie o documento de identificação e o comprovante de residência.");
+    return;
+}
 
     try {
         const { data: sessaoAtual, error: erroSessao } =
