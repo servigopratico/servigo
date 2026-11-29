@@ -1008,6 +1008,58 @@ if ((!arquivoDocumento || !arquivoResidencia) &&
             entregadorId = novoCadastro.id;
         }
 
+        // Reaproveita documentos existentes e envia somente os novos.
+const { data: privadoAnterior, error: erroPrivadoAnterior } =
+    await supabaseClient
+        .from("dados_privados_entregadores")
+        .select("documento_path,comprovante_residencia_path")
+        .eq("entregador_id", entregadorId)
+        .maybeSingle();
+
+if (erroPrivadoAnterior) throw erroPrivadoAnterior;
+
+let caminhoDoc = privadoAnterior
+    ? privadoAnterior.documento_path
+    : null;
+
+let caminhoComp = privadoAnterior
+    ? privadoAnterior.comprovante_residencia_path
+    : null;
+
+const pasta = usuarioCriado.id;
+const identificador = Date.now();
+
+if (arquivoDocumento) {
+    const nomeDoc = identificador + "_" +
+        arquivoDocumento.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+    caminhoDoc = pasta + "/" + nomeDoc;
+
+    const { error } = await supabaseClient.storage
+        .from("documentos-entregadores")
+        .upload(caminhoDoc, arquivoDocumento, { upsert: false });
+
+    if (error) throw error;
+}
+
+if (arquivoResidencia) {
+    const nomeComp = identificador + "_residencia_" +
+        arquivoResidencia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+    caminhoComp = pasta + "/" + nomeComp;
+
+    const { error } = await supabaseClient.storage
+        .from("documentos-entregadores")
+        .upload(caminhoComp, arquivoResidencia, { upsert: false });
+
+    if (error) throw error;
+}
+
+if (!caminhoDoc || !caminhoComp) {
+    alert("Envie os documentos que ainda não estão cadastrados.");
+    return;
+}
+ 
         const dadosPrivados = {
             entregador_id: entregadorId,
             cpf: valorCampo("cadCpf"),
