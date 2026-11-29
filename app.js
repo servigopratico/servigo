@@ -789,7 +789,6 @@ function mostrarMensagem(texto) {
     alert(texto);
 }
 
-async function cadastrarEntregador(event) {
     // ===== CARREGAR DADOS DO ENTREGADOR JÁ CADASTRADO =====
 async function carregarDadosCadastroEntregador() {
     try {
