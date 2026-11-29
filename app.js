@@ -786,6 +786,100 @@ function mostrarMensagem(texto) {
 }
 
 async function cadastrarEntregador(event) {
+    // ===== CARREGAR DADOS DO ENTREGADOR JÁ CADASTRADO =====
+async function carregarDadosCadastroEntregador() {
+    try {
+        const { data: sessao, error: erroSessao } =
+            await supabaseClient.auth.getSession();
+
+        if (erroSessao) throw erroSessao;
+
+        if (!sessao.session) {
+            return;
+        }
+
+        const usuario = sessao.session.user;
+
+        const { data: cadastro, error: erroCadastro } =
+            await supabaseClient
+                .from("entregadores")
+                .select("id,nome,email,telefone,veiculo,placa,cpf")
+                .eq("usuario_id", usuario.id)
+                .maybeSingle();
+
+        if (erroCadastro) throw erroCadastro;
+
+        // Preenche o e-mail da conta conectada.
+        const campoEmail = document.getElementById("cadEmail");
+        if (campoEmail) {
+            campoEmail.value = usuario.email || "";
+        }
+
+        if (!cadastro) {
+            return;
+        }
+
+        // Preenche os dados básicos do entregador.
+        const campos = {
+            cadNome: cadastro.nome,
+            cadEmail: cadastro.email || usuario.email,
+            cadTelefone: cadastro.telefone,
+            cadVeiculo: cadastro.veiculo,
+            cadPlaca: cadastro.placa,
+            cadCpf: cadastro.cpf
+        };
+
+        Object.keys(campos).forEach(function(id) {
+            const campo = document.getElementById(id);
+
+            if (campo && campos[id] != null) {
+                campo.value = campos[id];
+            }
+        });
+
+        // Busca os dados privados já salvos.
+        const { data: privado, error: erroPrivado } =
+            await supabaseClient
+                .from("dados_privados_entregadores")
+                .select("cpf,cep,logradouro,numero_endereco,complemento,bairro,cidade,uf,banco,agencia,conta,tipo_conta,chave_pix")
+                .eq("entregador_id", cadastro.id)
+                .maybeSingle();
+
+        if (erroPrivado) throw erroPrivado;
+
+        if (privado) {
+            const camposPrivados = {
+                cadCpf: privado.cpf,
+                cadCep: privado.cep,
+                cadLogradouro: privado.logradouro,
+                cadNumero: privado.numero_endereco,
+                cadComplemento: privado.complemento,
+                cadBairro: privado.bairro,
+                cadCidade: privado.cidade,
+                cadUf: privado.uf,
+                cadBanco: privado.banco,
+                cadAgencia: privado.agencia,
+                cadConta: privado.conta,
+                cadTipoConta: privado.tipo_conta,
+                cadPix: privado.chave_pix
+            };
+
+            Object.keys(camposPrivados).forEach(function(id) {
+                const campo = document.getElementById(id);
+
+                if (campo && camposPrivados[id] != null) {
+                    campo.value = camposPrivados[id];
+                }
+            });
+        }
+
+        console.log("Dados existentes do entregador carregados.");
+
+    } catch (erro) {
+        console.error("Erro ao carregar cadastro do entregador:", erro);
+        alert("Não foi possível carregar os dados existentes: " + erro.message);
+    }
+}
     event.preventDefault();
 
     const email = valorCampo("cadEmail");
