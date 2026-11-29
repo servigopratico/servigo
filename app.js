@@ -883,6 +883,7 @@ async function carregarDadosCadastroEntregador() {
         alert("Não foi possível carregar os dados existentes: " + erro.message);
     }
 }
+    async function cadastrarEntregador(event) {
     event.preventDefault();
 
     const email = valorCampo("cadEmail");
