@@ -1008,24 +1008,6 @@ if ((!arquivoDocumento || !arquivoResidencia) &&
             entregadorId = novoCadastro.id;
         }
 
-        // Os nomes únicos evitam sobrescrever documentos enviados anteriormente.
-        const pasta = usuarioCriado.id;
-        const identificador = Date.now();
-        const nomeDoc = identificador + "_" + arquivoDocumento.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const nomeComp = identificador + "_residencia_" + arquivoResidencia.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const caminhoDoc = pasta + "/" + nomeDoc;
-        const caminhoComp = pasta + "/" + nomeComp;
-
-        const { error: erroUploadDoc } = await supabaseClient.storage
-            .from("documentos-entregadores")
-            .upload(caminhoDoc, arquivoDocumento, { upsert: false });
-        if (erroUploadDoc) throw erroUploadDoc;
-
-        const { error: erroUploadComp } = await supabaseClient.storage
-            .from("documentos-entregadores")
-            .upload(caminhoComp, arquivoResidencia, { upsert: false });
-        if (erroUploadComp) throw erroUploadComp;
-
         const dadosPrivados = {
             entregador_id: entregadorId,
             cpf: valorCampo("cadCpf"),
