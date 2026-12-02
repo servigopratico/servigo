@@ -897,6 +897,7 @@ async function carregarDadosCadastroEntregador() {
     const campoComprovante = document.getElementById("cadComprovante");
     const arquivoDocumento = campoDocumento && campoDocumento.files[0];
     const arquivoResidencia = campoComprovante && campoComprovante.files[0];
+        try {
 const { data: sessaoDocumento } =
     await supabaseClient.auth.getSession();
 
@@ -934,7 +935,6 @@ if ((!arquivoDocumento || !arquivoResidencia) &&
     return;
 }
 
-    try {
         const { data: sessaoAtual, error: erroSessao } =
             await supabaseClient.auth.getSession();
         if (erroSessao) throw erroSessao;
