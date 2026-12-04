@@ -1302,6 +1302,7 @@ async function mudarStatusServicoEntregador(novoStatus, texto) {
 }
 
 async function carregarEntregadoresAprovados() {
+    console.log("BOTÃO ATUALIZAR APROVADOS FOI CLICADO");
     const select = document.getElementById("entregadorSelecionado");
     if (!select) return;
     const { data, error } = await supabaseClient
