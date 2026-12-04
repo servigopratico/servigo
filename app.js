@@ -1403,6 +1403,83 @@ async function carregarCadastrosPendentes() {
     }
 }
 
+// ===== LISTAR ENTREGADORES APROVADOS =====
+async function carregarEntregadoresAprovados() {
+    const lista = document.getElementById("listaAprovados");
+    if (!lista) return;
+
+    lista.textContent = "Carregando entregadores aprovados...";
+
+    const { data: sessao } = await supabaseClient.auth.getSession();
+
+    if (!sessao.session) {
+        alert("Faça login com a conta de administrador.");
+        abrir("loginEntregador");
+        return;
+    }
+
+    const { data: admin, error: erroAdmin } = await supabaseClient
+        .from("administradores")
+        .select("usuario_id")
+        .eq("usuario_id", sessao.session.user.id)
+        .maybeSingle();
+
+    if (erroAdmin || !admin) {
+        alert("Esta conta não tem permissão de administrador.");
+        abrir("inicio");
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from("entregadores")
+        .select("id,nome,email,telefone,veiculo,placa,created_at,status_aprovacao")
+        .eq("status_aprovacao", "aprovado")
+        .order("created_at", { ascending: true });
+
+    if (error) {
+        console.error("Erro ao listar entregadores aprovados:", error);
+        lista.textContent = "Não foi possível listar os entregadores aprovados.";
+        return;
+    }
+
+    lista.innerHTML = "";
+
+    if (!data || !data.length) {
+        lista.textContent = "Não há entregadores aprovados.";
+        return;
+    }
+
+    for (const pessoa of data) {
+        const cartao = document.createElement("article");
+        cartao.className = "servico";
+
+        const titulo = document.createElement("h3");
+        titulo.textContent = pessoa.nome;
+        cartao.appendChild(titulo);
+
+        [
+            "E-mail: " + (pessoa.email || "-"),
+            "Telefone: " + (pessoa.telefone || "-"),
+            "Veículo: " + (pessoa.veiculo || "-"),
+            "Placa: " + (pessoa.placa || "-")
+        ].forEach(function(texto) {
+            const p = document.createElement("p");
+            p.textContent = texto;
+            cartao.appendChild(p);
+        });
+
+        const verDados = document.createElement("button");
+        verDados.type = "button";
+        verDados.textContent = "Ver dados privados e documentos";
+        verDados.onclick = function() {
+            verDadosPrivadosAdmin(pessoa.id, cartao);
+        };
+
+        cartao.appendChild(verDados);
+        lista.appendChild(cartao);
+    }
+}
+
 async function verDadosPrivadosAdmin(entregadorId, cartao) {
     const { data, error } = await supabaseClient
         .from("dados_privados_entregadores")
