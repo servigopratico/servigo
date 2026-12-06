@@ -786,6 +786,7 @@ function valorCampo(id) {
 }
 
 function mostrarMensagem(texto) {
+    console.log("DADOS PRIVADOS RECEBIDOS PELO ADMIN:", data);
     alert(texto);
 }
 
