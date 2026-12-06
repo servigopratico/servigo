@@ -1493,6 +1493,7 @@ async function verDadosPrivadosAdmin(entregadorId, cartao) {
         return;
     }
 
+    console.log("DADOS PRIVADOS RECEBIDOS PELO ADMIN:", data);
     let texto = "CPF: " + (data.cpf || "-") +
         "\nEndereço: " + [data.logradouro, data.numero_endereco, data.complemento, data.bairro, data.cidade, data.uf, data.cep].filter(Boolean).join(", ") +
         "\nBanco: " + (data.banco || "-") +
