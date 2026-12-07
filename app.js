@@ -1503,8 +1503,18 @@ async function verDadosPrivadosAdmin(entregadorId, cartao) {
         "\nChave Pix: " + (data.chave_pix || "-");
     alert(texto);
 
-    const { data: urlDoc } = await supabaseClient.storage.from("documentos-entregadores").createSignedUrl(data.documento_path, 120);
-    const { data: urlComp } = await supabaseClient.storage.from("documentos-entregadores").createSignedUrl(data.comprovante_residencia_path, 120);
+    const { data: urlDoc, error: erroDoc } =
+    await supabaseClient.storage
+        .from("documentos-entregadores")
+        .createSignedUrl(data.documento_path, 120);
+
+const { data: urlComp, error: erroComp } =
+    await supabaseClient.storage
+        .from("documentos-entregadores")
+        .createSignedUrl(data.comprovante_residencia_path, 120);
+
+console.log("LINK DOCUMENTO:", urlDoc, erroDoc);
+console.log("LINK COMPROVANTE:", urlComp, erroComp);
     if (urlDoc && urlDoc.signedUrl) window.open(urlDoc.signedUrl, "_blank", "noopener");
     if (urlComp && urlComp.signedUrl) window.open(urlComp.signedUrl, "_blank", "noopener");
 }
