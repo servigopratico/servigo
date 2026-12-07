@@ -747,36 +747,16 @@ async function loginEmpresa(event) {
     });
 
     if (resultado.error) {
-
         console.error(resultado.error);
-
         alert("Erro ao entrar: " + resultado.error.message);
-
         return;
     }
 
     alert("✅ Login realizado com sucesso!");
 
-    // Verifica se o usuário também é administrador
-    const { data: admin, error: erroAdmin } = await supabaseClient
-        .from("administradores")
-        .select("usuario_id")
-        .eq("usuario_id", resultado.data.user.id)
-        .maybeSingle();
-
-    if (erroAdmin) {
-        console.error("Erro ao verificar administrador:", erroAdmin);
-    }
-
-    if (admin) {
-        abrir("admin");
-        return;
-    }
-
-    // Se não for administrador, mantém o acesso normal da empresa
+    // Sempre abre o painel da empresa.
     abrir("empresa");
 }
-
 
 /* ===== MÓDULO DE CADASTRO, LOGIN E APROVAÇÃO DE ENTREGADORES ===== */
 
