@@ -1260,13 +1260,16 @@ async function finalizar() {
     await mudarStatusServicoEntregador(4, "Concluído");
 }
 
+
 async function mudarStatusServicoEntregador(novoStatus, texto) {
     const { data: sessao } = await supabaseClient.auth.getSession();
+
     if (!sessao.session) {
         alert("Faça login como entregador.");
         abrir("loginEntregador");
         return;
     }
+
     const { data: perfil, error: erroPerfil } = await supabaseClient
         .from("entregadores")
         .select("id,status_aprovacao")
@@ -1280,6 +1283,7 @@ async function mudarStatusServicoEntregador(novoStatus, texto) {
 
     if (!servicoAtual || !servicoAtual.id) {
         await carregarServicoDoEntregador(perfil.id);
+
         if (!servicoAtual || !servicoAtual.id) {
             alert("Nenhum serviço disponível.");
             return;
@@ -1287,39 +1291,94 @@ async function mudarStatusServicoEntregador(novoStatus, texto) {
     }
 
     const atual = servicoAtual.status;
+    const servicoId = servicoAtual.id;
+
     if (novoStatus === 2 && atual !== "Aguardando aceite") {
         alert("Este serviço não está aguardando aceite.");
         return;
     }
+
     if (novoStatus === 3 && atual !== "Aceito") {
         alert("Aceite o serviço antes de iniciá-lo.");
         return;
     }
+
     if (novoStatus === 4 && atual !== "Em andamento") {
         alert("O serviço precisa estar em andamento para ser finalizado.");
         return;
     }
 
     const atualizacao = { status_id: novoStatus };
+
     if (novoStatus === 2 && !servicoAtual.entregador_id) {
         atualizacao.entregador_id = perfil.id;
     }
+
     const { error } = await supabaseClient
         .from("servicos")
         .update(atualizacao)
-        .eq("id", servicoAtual.id);
+        .eq("id", servicoId);
 
     if (error) {
         console.error("Erro ao atualizar serviço:", error);
         alert("Não foi possível atualizar o serviço: " + error.message);
         return;
     }
+
+    // Ao aceitar ou iniciar, o entregador fica indisponível.
+    if (novoStatus === 2 || novoStatus === 3) {
+        const { data: atualizado, error: erroDisponibilidade } =
+            await supabaseClient
+                .from("entregadores")
+                .update({ disponivel: false })
+                .eq("id", perfil.id)
+                .select("id")
+                .maybeSingle();
+
+        if (erroDisponibilidade || !atualizado) {
+            console.error("Erro ao atualizar disponibilidade:", erroDisponibilidade);
+            alert("O serviço foi atualizado, mas não foi possível alterar a disponibilidade do entregador.");
+        }
+    }
+
+    // Ao concluir, verifica se existe outro serviço ativo.
+    if (novoStatus === 4) {
+        const { data: outrosServicos, error: erroBusca } =
+            await supabaseClient
+                .from("servicos")
+                .select("id")
+                .eq("entregador_id", perfil.id)
+                .in("status_id", [1, 2, 3])
+                .neq("id", servicoId);
+
+        if (erroBusca) {
+            console.error("Erro ao verificar outros serviços:", erroBusca);
+            alert("Serviço concluído, mas não foi possível verificar a disponibilidade.");
+        } else if (!outrosServicos || outrosServicos.length === 0) {
+            const { data: atualizado, error: erroDisponibilidade } =
+                await supabaseClient
+                    .from("entregadores")
+                    .update({ disponivel: true })
+                    .eq("id", perfil.id)
+                    .select("id")
+                    .maybeSingle();
+
+            if (erroDisponibilidade || !atualizado) {
+                console.error("Erro ao liberar entregador:", erroDisponibilidade);
+                alert("Serviço concluído, mas não foi possível liberar o entregador.");
+            }
+        }
+    }
+
     servicoAtual.status = texto;
     servicoAtual.entregador_id = perfil.id;
+
     salvarServico();
     atualizarServico();
     atualizarBotoesServico(texto);
+
     alert("Status atualizado: " + texto);
+
     await carregarServicoDoEntregador(perfil.id);
 }
 
