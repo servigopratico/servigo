@@ -1515,8 +1515,23 @@ const { data: urlComp, error: erroComp } =
 
 console.log("LINK DOCUMENTO:", urlDoc, erroDoc);
 console.log("LINK COMPROVANTE:", urlComp, erroComp);
-    if (urlDoc && urlDoc.signedUrl) window.open(urlDoc.signedUrl, "_blank", "noopener");
-    if (urlComp && urlComp.signedUrl) window.open(urlComp.signedUrl, "_blank", "noopener");
+   const linkDocumento = document.createElement("a");
+linkDocumento.href = urlDoc.signedUrl;
+linkDocumento.target = "_blank";
+linkDocumento.rel = "noopener";
+linkDocumento.textContent = "📄 Abrir documento de identificação";
+linkDocumento.style.display = "block";
+linkDocumento.style.margin = "10px 0";
+cartao.appendChild(linkDocumento);
+
+const linkComprovante = document.createElement("a");
+linkComprovante.href = urlComp.signedUrl;
+linkComprovante.target = "_blank";
+linkComprovante.rel = "noopener";
+linkComprovante.textContent = "🏠 Abrir comprovante de residência";
+linkComprovante.style.display = "block";
+linkComprovante.style.margin = "10px 0";
+cartao.appendChild(linkComprovante);
 }
 
 async function definirAprovacao(entregadorId, status, motivo) {
