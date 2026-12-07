@@ -17,12 +17,40 @@
 </head>
 <body>
 <div class="app">
-    <section id="inicio" class="tela ativa">
-        <h1>Servi<span>Go</span></h1>
-        <p>Gestão inteligente de serviços e entregas</p>
-        <button onclick="abrir('loginEmpresa')">🏢 Sou Empresa</button>
-        <button onclick="abrir('loginEntregador')" class="cinza">🛵 Sou Entregador</button>
-    </section>
+
+    
+<section id="inicio" class="tela ativa">
+    <h1>Servi<span>Go</span></h1>
+    <p>Gestão inteligente de serviços e entregas</p>
+
+    <button onclick="abrir('loginEmpresa')">🏢 Sou Empresa</button>
+
+    <button onclick="abrir('loginEntregador')" class="cinza">🛵 Sou Entregador</button>
+
+    <button onclick="abrir('loginAdmin')" class="cinza">🛡️ Acesso Administrativo</button>
+</section>
+
+    
+<section id="loginAdmin" class="tela">
+    <h2>🛡️ Login Administrativo</h2>
+
+    <form onsubmit="loginAdministrador(event)">
+        <label>E-mail
+            <input type="email" id="emailAdmin" placeholder="E-mail do administrador" required>
+        </label>
+
+        <label>Senha</label>
+        <div class="campo-senha">
+            <input type="password" id="senhaAdmin" placeholder="Sua senha" required>
+            <button type="button" onclick="alternarSenha('senhaAdmin', this)" aria-label="Mostrar senha">👁️</button>
+        </div>
+
+        <button type="submit">Entrar na Administração</button>
+    </form>
+
+    <button class="cinza" onclick="abrir('inicio')">← Voltar</button>
+</section>
+
 
     <section id="loginEmpresa" class="tela">
         <h2>🔐 Login da Empresa</h2>
