@@ -1282,7 +1282,7 @@ async function mudarStatusServicoEntregador(novoStatus, texto) {
     await carregarServicoDoEntregador(perfil.id);
 }
 
-async function carregarEntregadoresAprovados() {
+async function carregarListaEntregadoresAprovadosAdmin() {
     console.log("BOTÃO ATUALIZAR APROVADOS FOI CLICADO");
     const select = document.getElementById("entregadorSelecionado");
     if (!select) return;
