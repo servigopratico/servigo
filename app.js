@@ -226,7 +226,7 @@ function abrir(tela) {
 
     if (tela === "empresa") {
         atualizarEmpresa();
-        carregarEntregadoresAprovados();
+       onclick="carregarListaEntregadoresAprovadosAdmin()"
     }
 
     if (tela === "painelEntregador") {
