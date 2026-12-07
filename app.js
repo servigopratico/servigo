@@ -758,6 +758,47 @@ async function loginEmpresa(event) {
     abrir("empresa");
 }
 
+async function loginAdministrador(event) {
+
+    event.preventDefault();
+
+    const email = document.getElementById("emailAdmin").value;
+    const senha = document.getElementById("senhaAdmin").value;
+
+    const resultado = await supabaseClient.auth.signInWithPassword({
+        email: email,
+        password: senha
+    });
+
+    if (resultado.error) {
+        console.error("Erro no login administrativo:", resultado.error);
+        alert("Erro ao entrar: " + resultado.error.message);
+        return;
+    }
+
+    const { data: admin, error: erroAdmin } = await supabaseClient
+        .from("administradores")
+        .select("usuario_id")
+        .eq("usuario_id", resultado.data.user.id)
+        .maybeSingle();
+
+    if (erroAdmin) {
+        console.error("Erro ao verificar administrador:", erroAdmin);
+        alert("Não foi possível verificar a autorização administrativa.");
+        return;
+    }
+
+    if (!admin) {
+        alert("Esta conta não tem permissão de administrador.");
+        await supabaseClient.auth.signOut();
+        abrir("inicio");
+        return;
+    }
+
+    alert("✅ Acesso administrativo autorizado!");
+    abrir("admin");
+}
+
 /* ===== MÓDULO DE CADASTRO, LOGIN E APROVAÇÃO DE ENTREGADORES ===== */
 
 function valorCampo(id) {
