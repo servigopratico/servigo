@@ -1308,19 +1308,25 @@ async function mudarStatusServicoEntregador(novoStatus, texto) {
         return;
     }
 
-    const atualizacao = { status_id: novoStatus };
+    // A mudança de status é executada pelas funções SQL protegidas.
+    // Cada função valida o usuário, o vínculo com o entregador e o status atual.
+    const funcaoStatus = {
+        2: "aceitar_servico",
+        3: "iniciar_servico",
+        4: "finalizar_servico"
+    }[novoStatus];
 
-    if (novoStatus === 2 && !servicoAtual.entregador_id) {
-        atualizacao.entregador_id = perfil.id;
+    if (!funcaoStatus) {
+        alert("Status de serviço inválido.");
+        return;
     }
 
-    const { error } = await supabaseClient
-        .from("servicos")
-        .update(atualizacao)
-        .eq("id", servicoId);
+    const { error } = await supabaseClient.rpc(funcaoStatus, {
+        p_servico_id: servicoId
+    });
 
     if (error) {
-        console.error("Erro ao atualizar serviço:", error);
+        console.error("Erro ao atualizar serviço pela função SQL:", error);
         alert("Não foi possível atualizar o serviço: " + error.message);
         return;
     }
