@@ -9,6 +9,54 @@ const supabaseClient = window.supabase.createClient(
     SUPABASE_PUBLISHABLE_KEY
 );
 
+// Regras oficiais para documentos enviados ao bucket privado.
+const TAMANHO_MAXIMO_DOCUMENTO = 5 * 1024 * 1024; // 5 MB
+const TIPOS_DOCUMENTO_PERMITIDOS = {
+    pdf: "application/pdf",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png"
+};
+const ACCEPT_DOCUMENTOS = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
+
+function configurarCamposDeDocumento() {
+    ["cadDocumento", "cadComprovante"].forEach(function(id) {
+        const campo = document.getElementById(id);
+        if (campo) campo.setAttribute("accept", ACCEPT_DOCUMENTOS);
+    });
+}
+
+function validarArquivoDocumento(arquivo, descricao) {
+    if (!arquivo) return true;
+
+    const extensao = (arquivo.name.split(".").pop() || "").toLowerCase();
+    const mimeEsperado = TIPOS_DOCUMENTO_PERMITIDOS[extensao];
+
+    if (!mimeEsperado) {
+        alert(descricao + ": formato não permitido. Envie JPG, JPEG, PNG ou PDF.");
+        return false;
+    }
+
+    // Alguns navegadores podem deixar file.type vazio; nesse caso a extensão é validada.
+    if (arquivo.type && arquivo.type !== mimeEsperado) {
+        alert(descricao + ": o tipo do arquivo não corresponde à extensão. Selecione outro arquivo.");
+        return false;
+    }
+
+    if (arquivo.size > TAMANHO_MAXIMO_DOCUMENTO) {
+        alert(descricao + ": o arquivo ultrapassa o limite de 5 MB.");
+        return false;
+    }
+
+    return true;
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", configurarCamposDeDocumento);
+} else {
+    configurarCamposDeDocumento();
+}
+
 var servicoAtual = null;
 
 window.atualizarBotoesServico = function(status) {
@@ -919,6 +967,16 @@ async function carregarDadosCadastroEntregador() {
     const campoComprovante = document.getElementById("cadComprovante");
     const arquivoDocumento = campoDocumento && campoDocumento.files[0];
     const arquivoResidencia = campoComprovante && campoComprovante.files[0];
+
+    // Valida os arquivos antes de criar conta, perfil ou enviar qualquer documento.
+    configurarCamposDeDocumento();
+    if (!validarArquivoDocumento(arquivoDocumento, "Documento de identificação")) {
+        return;
+    }
+    if (!validarArquivoDocumento(arquivoResidencia, "Comprovante de residência")) {
+        return;
+    }
+
         try {
 const { data: sessaoDocumento } =
     await supabaseClient.auth.getSession();
