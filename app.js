@@ -22,7 +22,22 @@ const ACCEPT_DOCUMENTOS = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image
 function configurarCamposDeDocumento() {
     ["cadDocumento", "cadComprovante"].forEach(function(id) {
         const campo = document.getElementById(id);
-        if (campo) campo.setAttribute("accept", ACCEPT_DOCUMENTOS);
+        if (!campo) return;
+
+        campo.setAttribute("accept", ACCEPT_DOCUMENTOS);
+
+        // Valida imediatamente quando o usuário seleciona um arquivo.
+        // Se for inválido, limpa o campo para impedir o envio acidental.
+        campo.onchange = function() {
+            const arquivo = campo.files && campo.files[0];
+            const descricao = id === "cadDocumento"
+                ? "Documento de identificação"
+                : "Comprovante de residência";
+
+            if (!validarArquivoDocumento(arquivo, descricao)) {
+                campo.value = "";
+            }
+        };
     });
 }
 
@@ -1743,4 +1758,3 @@ function carregarServico() {
         servicoAtual = null;
     }
 }
-
