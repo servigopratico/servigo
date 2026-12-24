@@ -164,8 +164,8 @@ function inicializarMapa() {
     ).addTo(mapa);
 }
 
-async function carregarServicosNoMapa() {
 
+async function carregarServicosNoMapa() {
     console.log("Carregando serviços no mapa...");
 
     const { data: servicos, error } = await supabaseClient
@@ -177,10 +177,7 @@ async function carregarServicosNoMapa() {
             endereco_entrega,
             latitude_coleta,
             longitude_coleta,
-            latitude_entrega,
-            longitude_entrega,
             status_id
-
         `)
         .not("status_id", "in", "(4,5)");
 
@@ -192,10 +189,7 @@ async function carregarServicosNoMapa() {
     console.log("Serviços encontrados para o mapa:", servicos);
 
     for (const servico of servicos) {
-
-        if (!servico.endereco_coleta) {
-            continue;
-        }
+        if (!servico.endereco_coleta) continue;
 
         if (
             servico.latitude_coleta != null &&
@@ -212,65 +206,58 @@ async function carregarServicosNoMapa() {
         }
 
         try {
-           
+            const endereco = servico.endereco_coleta.trim();
+            const cepEncontrado = endereco.match(/\b\d{5}-?\d{3}\b/);
 
-const endereco = servico.endereco_coleta.trim();
+            const enderecoLimpo = endereco
+                .replace(/\bCEP\b/gi, "")
+                .replace(/\d{5}-?\d{3}/g, "")
+                .replace(/\s+/g, " ")
+                .trim();
 
-const cepEncontrado = endereco.match(/\b\d{5}-?\d{3}\b/);
+            const consultas = [
+                {
+                    q: endereco + ", Brasil",
+                    countrycodes: "br"
+                }
+            ];
 
-const enderecoLimpo = endereco
-    .replace(/\bCEP\b/gi, "")
-    .replace(/\d{5}-?\d{3}/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+            if (cepEncontrado) {
+                consultas.push({
+                    street: enderecoLimpo,
+                    postalcode: cepEncontrado[0],
+                    country: "Brasil"
+                });
+            }
 
-const consultas = [
-    {
-        q: endereco + ", Brasil",
-        countrycodes: "br"
-    }
-];
+            let resultados = [];
 
-if (cepEncontrado) {
-    consultas.push({
-        street: enderecoLimpo,
-        postalcode: cepEncontrado[0],
-        country: "Brasil"
-    });
-}
+            for (let i = 0; i < consultas.length; i++) {
+                if (i > 0) {
+                    await new Promise(resolve => setTimeout(resolve, 1100));
+                }
 
-let resultados = [];
+                const parametros = new URLSearchParams({
+                    ...consultas[i],
+                    format: "jsonv2",
+                    limit: "1"
+                });
 
-for (let i = 0; i < consultas.length; i++) {
-    const parametros = new URLSearchParams({
-        ...consultas[i],
-        format: "jsonv2",
-        limit: "1"
-    });
+                const url =
+                    "https://nominatim.openstreetmap.org/search?" +
+                    parametros.toString();
 
-    if (resultados.length > 0) {
-        break;
-    }
-}
+                const resposta = await fetch(url);
 
-            
-    const url =
-        "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" +
-        encodeURIComponent(consulta);
+                if (!resposta.ok) {
+                    console.error("Erro na consulta ao mapa:", resposta.status);
+                    continue;
+                }
 
-    const resposta = await fetch(url);
+                resultados = await resposta.json();
 
-    if (!resposta.ok) {
-        console.error("Erro na consulta ao mapa:", resposta.status);
-        continue;
-    }
-
-    resultados = await resposta.json();
-
-    if (resultados.length > 0) {
-        break;
-    }
-}
+                if (resultados.length > 0) break;
+            }
 
             if (!resultados.length) {
                 console.warn(
@@ -283,16 +270,15 @@ for (let i = 0; i < consultas.length; i++) {
             const latitude = Number(resultados[0].lat);
             const longitude = Number(resultados[0].lon);
 
-
-L.marker([latitude, longitude])
-    .addTo(mapa)
-    .bindPopup(
-        "<strong>Serviço #" + servico.numero + "</strong>" +
-        "<br><br><strong>Coleta:</strong> " +
-        (servico.endereco_coleta || "Não informado") +
-        "<br><br><strong>Entrega:</strong> " +
-        (servico.endereco_entrega || "Não informado")
-    );
+            L.marker([latitude, longitude])
+                .addTo(mapa)
+                .bindPopup(
+                    "<strong>Serviço #" + servico.numero + "</strong>" +
+                    "<br><br><strong>Coleta:</strong> " +
+                    (servico.endereco_coleta || "Não informado") +
+                    "<br><br><strong>Entrega:</strong> " +
+                    (servico.endereco_entrega || "Não informado")
+                );
 
             const { error: erroAtualizacao } = await supabaseClient
                 .from("servicos")
@@ -303,10 +289,7 @@ L.marker([latitude, longitude])
                 .eq("id", servico.id);
 
             if (erroAtualizacao) {
-                console.error(
-                    "Erro ao salvar coordenadas:",
-                    erroAtualizacao
-                );
+                console.error("Erro ao salvar coordenadas:", erroAtualizacao);
             } else {
                 console.log(
                     "Coordenadas salvas para o serviço:",
@@ -321,9 +304,7 @@ L.marker([latitude, longitude])
                 erro
             );
         }
-
     }
-
 }
 
 function abrir(tela) {
