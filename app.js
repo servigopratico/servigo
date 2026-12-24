@@ -213,15 +213,34 @@ async function carregarServicosNoMapa() {
 
         try {
 
-            const endereco = servico.endereco_coleta +
-                ", São Paulo, SP, Brasil";
+           
+const endereco = servico.endereco_coleta;
 
-            const url =
-                "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" +
-                encodeURIComponent(endereco);
+const consultas = [
+    endereco + ", Suzano, São Paulo, Brasil",
+    endereco.replace(/(\d+)/, ", $1,") + " Suzano, SP, Brasil"
+];
 
-            const resposta = await fetch(url);
-            const resultados = await resposta.json();
+let resultados = [];
+
+for (const consulta of consultas) {
+    const url =
+        "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" +
+        encodeURIComponent(consulta);
+
+    const resposta = await fetch(url);
+
+    if (!resposta.ok) {
+        console.error("Erro na consulta ao mapa:", resposta.status);
+        continue;
+    }
+
+    resultados = await resposta.json();
+
+    if (resultados.length > 0) {
+        break;
+    }
+}
 
             if (!resultados.length) {
                 console.warn(
