@@ -212,18 +212,61 @@ async function carregarServicosNoMapa() {
         }
 
         try {
-
            
-const endereco = servico.endereco_coleta;
+
+const endereco = servico.endereco_coleta.trim();
+
+const cepEncontrado = endereco.match(/\b\d{5}-?\d{3}\b/);
+
+const enderecoLimpo = endereco
+    .replace(/\bCEP\b/gi, "")
+    .replace(/\d{5}-?\d{3}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 const consultas = [
-    endereco + ", Suzano, São Paulo, Brasil",
-    endereco.replace(/(\d+)/, ", $1,") + " Suzano, SP, Brasil"
+    {
+        q: endereco + ", Brasil",
+        countrycodes: "br"
+    }
 ];
+
+if (cepEncontrado) {
+    consultas.push({
+        street: enderecoLimpo,
+        postalcode: cepEncontrado[0],
+        country: "Brasil"
+    });
+}
 
 let resultados = [];
 
-for (const consulta of consultas) {
+for (let i = 0; i < consultas.length; i++) {
+    const parametros = new URLSearchParams({
+        ...consultas[i],
+        format: "jsonv2",
+        limit: "1"
+    });
+
+    const url =
+        "https://nominatim.openstreetmap.org/search?" +
+        parametros.toString();
+
+    const resposta = await fetch(url);
+
+    if (!resposta.ok) {
+        console.error("Erro na consulta ao mapa:", resposta.status);
+        continue;
+    }
+
+    resultados = await resposta.json();
+
+    if (resultados.length > 0) {
+        break;
+    }
+}
+
+            
     const url =
         "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" +
         encodeURIComponent(consulta);
