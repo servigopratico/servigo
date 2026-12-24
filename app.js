@@ -279,6 +279,12 @@ async function carregarServicosNoMapa() {
                     "<br><br><strong>Entrega:</strong> " +
                     (servico.endereco_entrega || "Não informado")
                 );
+            const { data: usuarioSessao } = await supabaseClient.auth.getUser();
+
+console.log(
+    "ID da conta conectada:",
+    usuarioSessao.user?.id
+);
 
             const { error: erroAtualizacao } = await supabaseClient
                 .from("servicos")
