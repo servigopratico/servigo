@@ -248,19 +248,6 @@ for (let i = 0; i < consultas.length; i++) {
         limit: "1"
     });
 
-    const url =
-        "https://nominatim.openstreetmap.org/search?" +
-        parametros.toString();
-
-    const resposta = await fetch(url);
-
-    if (!resposta.ok) {
-        console.error("Erro na consulta ao mapa:", resposta.status);
-        continue;
-    }
-
-    resultados = await resposta.json();
-
     if (resultados.length > 0) {
         break;
     }
