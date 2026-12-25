@@ -276,7 +276,10 @@ async function carregarServicosNoMapa() {
 
             L.marker([latitude, longitude])
                 .addTo(mapa)
-                .bindPopup(
+                .bindPopup(.bindTooltip("#" + servico.numero, {
+    permanent: true,
+    direction: "top"
+});
                     "<strong>Serviço #" + servico.numero + "</strong>" +
                     "<br><br><strong>Coleta:</strong> " +
                     (servico.endereco_coleta || "Não informado") +
