@@ -274,18 +274,20 @@ async function carregarServicosNoMapa() {
             const latitude = Number(resultados[0].lat);
             const longitude = Number(resultados[0].lon);
 
-    
-L.marker([latitude, longitude])
-    .addTo(mapa)
-    .bindPopup(
-       
-
+            L.marker([latitude, longitude])
+                .addTo(mapa)
+                .bindPopup(
                     "<strong>Serviço #" + servico.numero + "</strong>" +
                     "<br><br><strong>Coleta:</strong> " +
                     (servico.endereco_coleta || "Não informado") +
                     "<br><br><strong>Entrega:</strong> " +
                     (servico.endereco_entrega || "Não informado")
-                );
+                )
+                .bindTooltip("#" + servico.numero, {
+                    permanent: true,
+                    direction: "top"
+                });    
+
             const { data: usuarioSessao } = await supabaseClient.auth.getUser();
 
 console.log(
