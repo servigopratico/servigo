@@ -195,12 +195,16 @@ async function carregarServicosNoMapa() {
             servico.latitude_coleta != null &&
             servico.longitude_coleta != null
         ) {
-            L.marker([
-                Number(servico.latitude_coleta),
-                Number(servico.longitude_coleta)
-            ])
-            .addTo(mapa)
-            .bindPopup("Serviço #" + servico.numero);
+           L.marker([
+    Number(servico.latitude_coleta),
+    Number(servico.longitude_coleta)
+])
+.addTo(mapa)
+.bindPopup("Serviço #" + servico.numero)
+.bindTooltip("#" + servico.numero, {
+    permanent: true,
+    direction: "top"
+});
 
             continue;
         }
