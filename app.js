@@ -448,6 +448,7 @@ async function criarServico(event) {
         // 4. Preparar os dados do serviço
         const novoServico = {
             empresa_id: empresa.id,
+            valor: Number(document.getElementById("valor").value),
             entregador_id: entregadorId,
             status_id: 1,
             descricao: "Serviço nº " + numeroServico,
