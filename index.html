@@ -185,23 +185,46 @@
         <button onclick="abrir('empresa')" class="voltar">← Voltar</button>
     </section>
 
-    <section id="novo" class="tela">
-        <h2>➕ Novo Serviço</h2>
-        <form onsubmit="criarServico(event)">
-            <label>Número do serviço<input id="numero" placeholder="Ex.: 1001" required></label>
-            <label>Endereço de coleta<input id="coleta" placeholder="Onde o entregador deve buscar?" required></label>
-            <label>Endereço de destino<input id="destino" placeholder="Onde será entregue?" required></label>
-            <label>Destinatário<input id="destinatario" placeholder="Nome do destinatário" required></label>
-            <label>Entregador
-                <select id="entregadorSelecionado">
-                    <option value="">Sem atribuição (entregador aprovado poderá aceitar)</option>
-                </select>
-            </label>
-            <label>Observações<textarea id="observacoes"></textarea></label>
-            <button type="submit">Criar Serviço</button>
-        </form>
-        <button onclick="abrir('empresa')" class="voltar">← Voltar</button>
-    </section>
+    
+<section id="novo" class="tela">
+    <h2>➕ Novo Serviço</h2>
+    <form onsubmit="criarServico(event)">
+        <label>Número do serviço
+            <input id="numero" placeholder="Ex.: 1001" required>
+        </label>
+
+        <label>Valor do serviço (R$)
+            <input id="valor" type="number" min="0.01" step="0.01" placeholder="Ex.: 100,00" required>
+        </label>
+
+        <label>Endereço de coleta
+            <input id="coleta" placeholder="Onde o entregador deve buscar?" required>
+        </label>
+
+        <label>Endereço de destino
+            <input id="destino" placeholder="Onde será entregue?" required>
+        </label>
+
+        <label>Destinatário
+            <input id="destinatario" placeholder="Nome do destinatário" required>
+        </label>
+
+        <label>Entregador
+            <select id="entregadorSelecionado">
+                <option value="">Sem atribuição (entregador aprovado poderá aceitar)</option>
+            </select>
+        </label>
+
+        <label>Observações
+            <textarea id="observacoes"></textarea>
+        </label>
+
+        <button type="submit">Criar Serviço</button>
+    </form>
+
+    <button onclick="abrir('empresa')" class="voltar">← Voltar</button>
+</section>
+
 
     <section id="painelEntregador" class="tela">
         <h2>🛵 Painel do Entregador</h2>
