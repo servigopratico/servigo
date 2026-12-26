@@ -1363,6 +1363,7 @@ async function carregarServicoDoEntregador(entregadorId) {
     servicoAtual = {
         id: item.id,
         numero: item.numero || item.descricao || "Sem número",
+        valor: item.valor,
         coleta: item.endereco_coleta,
         destino: item.endereco_entrega,
         destinatario: item.destinatario,
