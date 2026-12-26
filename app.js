@@ -479,6 +479,7 @@ const { data, error } = await supabaseClient
         servicoAtual = {
             id: data.id,
             numero: novoServico.numero,
+            valor: novoServico.valor,
             coleta: novoServico.endereco_coleta,
             destino: novoServico.endereco_entrega,
             destinatario: novoServico.destinatario,
