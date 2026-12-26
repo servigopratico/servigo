@@ -1339,7 +1339,7 @@ async function verificarAcessoEntregador() {
 async function carregarServicoDoEntregador(entregadorId) {
     const { data, error } = await supabaseClient
         .from("servicos")
-        .select("id,numero,descricao,endereco_coleta,endereco_entrega,destinatario,observacoes,status_id,entregador_id")
+        .select("id,numero,descricao,endereco_coleta,endereco_entrega,destinatario,observacoes,status_id,entregador_id,valor")
         .or("entregador_id.eq." + entregadorId + ",and(entregador_id.is.null,status_id.eq.1)")
         .in("status_id", [1,2,3])
         .order("created_at", { ascending: true })
