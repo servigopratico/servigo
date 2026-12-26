@@ -528,6 +528,10 @@ function atualizarServico() {
         "📍 <strong>Destino:</strong> " +
         servicoAtual.destino +
         "<br>" +
+        
+        "💰 <strong>Valor do serviço:</strong> R$ " +
+Number(servicoAtual.valor || 0).toFixed(2).replace(".", ",") +
+"<br>" +
 
         "👤 <strong>Destinatário:</strong> " +
         servicoAtual.destinatario +
