@@ -347,6 +347,7 @@ function abrir(tela) {
     
     if (tela === "admin") {
         carregarCadastrosPendentes();
+        carregarPagamentosPendentes();
     }
 
     if (tela === "mapa") {
@@ -1690,6 +1691,157 @@ async function carregarEntregadoresAprovados() {
 
         cartao.appendChild(verDados);
         lista.appendChild(cartao);
+    }
+}
+
+// ===== FINANCEIRO: PAGAMENTOS DAS EMPRESAS =====
+async function carregarPagamentosPendentes() {
+    const lista = document.getElementById("listaPagamentosPendentes");
+    if (!lista) return;
+
+    lista.textContent = "Carregando pagamentos pendentes...";
+
+    try {
+        const { data: sessao, error: erroSessao } = await supabaseClient.auth.getSession();
+        if (erroSessao) throw erroSessao;
+        if (!sessao.session) throw new Error("Faça login com a conta de administrador.");
+
+        const { data: admin, error: erroAdmin } = await supabaseClient
+            .from("administradores")
+            .select("usuario_id")
+            .eq("usuario_id", sessao.session.user.id)
+            .maybeSingle();
+
+        if (erroAdmin) throw erroAdmin;
+        if (!admin) throw new Error("Esta conta não tem permissão de administrador.");
+
+        const { data: pagamentos, error: erroPagamentos } = await supabaseClient
+            .from("pagamentos")
+            .select("id,servico_id,valor,status,taxa_intermediadora")
+            .eq("status", "aguardando")
+            .order("id", { ascending: false });
+
+        if (erroPagamentos) throw erroPagamentos;
+
+        lista.innerHTML = "";
+        if (!pagamentos || pagamentos.length === 0) {
+            lista.textContent = "Não há pagamentos de empresas aguardando confirmação.";
+            return;
+        }
+
+        const servicoIds = [...new Set(pagamentos.map(p => p.servico_id).filter(Boolean))];
+        const { data: servicos, error: erroServicos } = await supabaseClient
+            .from("servicos")
+            .select("id,numero,empresa_id")
+            .in("id", servicoIds);
+
+        if (erroServicos) throw erroServicos;
+
+        const servicosPorId = {};
+        (servicos || []).forEach(s => { servicosPorId[s.id] = s; });
+
+        pagamentos.forEach(function(pagamento) {
+            const servico = servicosPorId[pagamento.servico_id] || {};
+            const cartao = document.createElement("article");
+            cartao.className = "servico";
+
+            const titulo = document.createElement("h3");
+            titulo.textContent = "Pagamento do serviço #" + (servico.numero || "não identificado");
+            cartao.appendChild(titulo);
+
+            const detalhes = document.createElement("p");
+            detalhes.textContent = "Valor da cobrança: R$ " + Number(pagamento.valor || 0).toFixed(2).replace(".", ",") +
+                " | Status: " + pagamento.status;
+            cartao.appendChild(detalhes);
+
+            const empresa = document.createElement("p");
+            empresa.textContent = "Empresa (ID): " + (servico.empresa_id || "não identificado");
+            cartao.appendChild(empresa);
+
+            const taxaLabel = document.createElement("label");
+            taxaLabel.textContent = "Taxa da intermediadora (R$)";
+            const taxa = document.createElement("input");
+            taxa.type = "number";
+            taxa.min = "0";
+            taxa.step = "0.01";
+            taxa.value = Number(pagamento.taxa_intermediadora || 0).toFixed(2);
+            taxaLabel.appendChild(taxa);
+            cartao.appendChild(taxaLabel);
+
+            const referenciaLabel = document.createElement("label");
+            referenciaLabel.textContent = "Referência PIX (opcional)";
+            const referencia = document.createElement("input");
+            referencia.type = "text";
+            referencia.maxLength = 200;
+            referencia.placeholder = "Identificador da transação";
+            referenciaLabel.appendChild(referencia);
+            cartao.appendChild(referenciaLabel);
+
+            const comprovanteLabel = document.createElement("label");
+            comprovanteLabel.textContent = "Caminho do comprovante já enviado (opcional)";
+            const comprovante = document.createElement("input");
+            comprovante.type = "text";
+            comprovante.maxLength = 500;
+            comprovante.placeholder = "Caminho no Storage, se houver";
+            comprovanteLabel.appendChild(comprovante);
+            cartao.appendChild(comprovanteLabel);
+
+            const observacoesLabel = document.createElement("label");
+            observacoesLabel.textContent = "Observações";
+            const observacoes = document.createElement("textarea");
+            observacoes.rows = 2;
+            observacoes.maxLength = 1000;
+            observacoes.placeholder = "Ex.: TESTE CONTROLADO — sem transferência bancária real";
+            observacoesLabel.appendChild(observacoes);
+            cartao.appendChild(observacoesLabel);
+
+            const aviso = document.createElement("p");
+            aviso.textContent = "A confirmação altera o pagamento para recebido e pode liberar o repasse. Confirme somente após recebimento real ou em teste controlado claramente identificado.";
+            cartao.appendChild(aviso);
+
+            const botao = document.createElement("button");
+            botao.type = "button";
+            botao.textContent = "Confirmar recebimento";
+            botao.onclick = async function() {
+                const valorTaxa = Number(taxa.value);
+                if (!Number.isFinite(valorTaxa) || valorTaxa < 0 || Math.round(valorTaxa * 100) !== valorTaxa * 100) {
+                    alert("Informe uma taxa válida, com no máximo duas casas decimais.");
+                    return;
+                }
+
+                const ehTeste = (observacoes.value || "").toUpperCase().includes("TESTE");
+                const mensagem = ehTeste
+                    ? "Você está registrando uma confirmação de TESTE, sem transferência bancária real. Isso marcará o pagamento como recebido e poderá liberar o repasse. Deseja continuar?"
+                    : "Confirme somente se o PIX da empresa foi efetivamente recebido. Deseja continuar?";
+                if (!confirm(mensagem)) return;
+
+                botao.disabled = true;
+                botao.textContent = "Confirmando...";
+                const { data, error } = await supabaseClient.rpc("confirmar_pagamento_empresa", {
+                    p_pagamento_id: pagamento.id,
+                    p_taxa_intermediadora: valorTaxa,
+                    p_referencia_pix: referencia.value.trim() || null,
+                    p_comprovante_path: comprovante.value.trim() || null,
+                    p_observacoes: observacoes.value.trim() || null
+                });
+
+                if (error) {
+                    console.error("Erro ao confirmar pagamento da empresa:", error);
+                    alert("Não foi possível confirmar o pagamento: " + error.message);
+                    botao.disabled = false;
+                    botao.textContent = "Confirmar recebimento";
+                    return;
+                }
+
+                alert("Pagamento registrado com sucesso. ID retornado: " + (data || pagamento.id));
+                await carregarPagamentosPendentes();
+            };
+            cartao.appendChild(botao);
+            lista.appendChild(cartao);
+        });
+    } catch (erro) {
+        console.error("Erro ao carregar pagamentos pendentes:", erro);
+        lista.textContent = "Não foi possível carregar os pagamentos: " + (erro.message || erro);
     }
 }
 
